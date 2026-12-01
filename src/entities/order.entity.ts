@@ -1,40 +1,43 @@
 import { Entity, PrimaryGeneratedColumn, Column, ManyToOne, OneToMany } from 'typeorm';
 import { User } from './user.entity';
 import { OrderItem } from './order-item.entity';
+import { Payment } from './payment.entity';
 
 @Entity()
-export class Order {
+export class Order { // Таблица заказов пользователей
   @PrimaryGeneratedColumn('uuid')
-  id: string;
+  id: string;               // Ключ
 
   @ManyToOne(() => User, { nullable: false })
-  customer: User;
+  customer: User;           // Пользователь, которому принадлежит заказ
 
   @Column({ type: 'decimal', precision: 10, scale: 2 })
-  totalAmount: number;
+  totalAmount: number;      // Всего позиций в заказе
 
   @Column()
-  deliveryAddress: string;
+  deliveryAddress: string;  // Адрес доставки
 
   @Column()
-  deliveryMethod: string;
+  deliveryMethod: string;   // Способ доставки
 
   @Column({ nullable: true })
-  paymentMethod?: string;
+  paymentMethod?: string;   // Способ оплаты, если указан
 
   @Column({ type: 'text', nullable: true })
-  comment?: string;
+  comment?: string;         // Комментарий к заказу, если указан
 
   @Column({ default: 'created' })
-  status: string;
+  status: string;           // Статус заказа
 
-  /** Позиции заказа: сохраняются вместе с заказом */
   @OneToMany(() => OrderItem, (item) => item.order, { cascade: true })
-  items: OrderItem[];
+  items: OrderItem[];       // Позиции заказа
+
+  @OneToMany(() => Payment, (payment) => payment.order)
+  payments: Payment[];      // Оплата заказа из таблицы оплат
 
   @Column({ type: 'timestamp', default: () => 'CURRENT_TIMESTAMP' })
-  createdAt: Date;
+  createdAt: Date;          // Дата создания записи
 
   @Column({ type: 'timestamp', default: () => 'CURRENT_TIMESTAMP', onUpdate: 'CURRENT_TIMESTAMP' })
-  updatedAt: Date;
+  updatedAt: Date;          // Дата последнего изменения записи
 }

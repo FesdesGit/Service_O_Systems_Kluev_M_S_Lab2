@@ -2,47 +2,46 @@ import { Entity, PrimaryGeneratedColumn, Column, ManyToOne, DeleteDateColumn } f
 import { Category } from './category.entity';
 
 @Entity()
-export class Product {
+export class Product { // Таблица товаров
   @PrimaryGeneratedColumn('uuid')
-  id: string;
+  id: string;             // Ключ
 
   @Column({ unique: true, length: 32 })
-  sku: string;
+  sku: string;            // Артикуль товара
 
   @Column({ length: 200 })
-  name: string;
+  name: string;           // Название товара
 
   @Column({ type: 'text', nullable: true })
-  description?: string;
+  description?: string;   // Описание товара
 
   @Column({ type: 'decimal', precision: 10, scale: 2 })
-  price: number;
+  price: number;          // Цена товара
 
   @Column({ type: 'int' })
-  quantity: number;
+  quantity: number;       // Количество товара
 
   @ManyToOne(() => Category, { nullable: false })
-  category: Category;
+  category: Category;     // Категория товара
 
   @Column({ nullable: true })
-  manufacturer?: string;
+  manufacturer?: string;  // Производитель товара
 
   @Column({ nullable: true })
-  unit?: string; // "шт", "упаковка" и т.д.
+  unit?: string;          // Используемые единицы: "шт", "упаковка" и т.д.
 
   @Column({ nullable: true })
-  imageUrl?: string;
+  imageUrl?: string;      // URL изображения товаров
 
   @Column({ default: 'available' })
-  status: string; // "available" | "out_of_stock" | "discontinued"
+  status: string;         // Текущий статус товара: "available", "out_of_stock", "discontinued"
 
   @Column({ type: 'timestamp', default: () => 'CURRENT_TIMESTAMP' })
-  createdAt: Date;
+  createdAt: Date;        // Дата создания записи о товаре
 
   @Column({ type: 'timestamp', default: () => 'CURRENT_TIMESTAMP', onUpdate: 'CURRENT_TIMESTAMP' })
-  updatedAt: Date;
+  updatedAt: Date;        // Дата обновлении записи о товаре
 
-  /** Мягкое удаление: запись остаётся в БД, но исключается из обычных запросов */
   @DeleteDateColumn({ nullable: true })
-  deletedAt?: Date;
+  deletedAt?: Date;       // Мягкое удаление записи, она остается в БД, но исключается из обычных запросов
 }

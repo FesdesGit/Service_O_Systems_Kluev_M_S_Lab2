@@ -1,34 +1,38 @@
-import { Entity, PrimaryGeneratedColumn, Column } from 'typeorm';
+import { Entity, PrimaryGeneratedColumn, Column, OneToMany } from 'typeorm';
+import { RefreshToken } from './refresh-token.entity';
 
 @Entity()
-export class User {
+export class User { // Таблица пользователей
   @PrimaryGeneratedColumn('uuid')
-  id: string;
+  id: string;                     // Ключ
 
   @Column({ unique: true })
-  email: string;
+  email: string;                  // Почта пользователя
 
   @Column()
-  passwordHash: string;
+  passwordHash: string;           // Хэш пароля
 
   @Column()
-  fullName: string;
+  fullName: string;               // ФИО пользователя
 
   @Column({ nullable: true })
-  phone?: string;
+  phone?: string;                 // номер телефона, если имеется
 
   @Column({ nullable: true })
-  address?: string;
+  address?: string;               // адрес пользователя, если имеется
 
   @Column({ default: 'customer' })
-  role: string; // "customer" | "admin"
+  role: string;                   // роль пользователя: "customer" | "admin"
 
   @Column({ default: false })
-  blocked: boolean;
+  blocked: boolean;               // является ли заблокированным
 
   @Column({ type: 'timestamp', default: () => 'CURRENT_TIMESTAMP' })
-  createdAt: Date;
+  createdAt: Date;                // дата создания записи
 
   @Column({ type: 'timestamp', default: () => 'CURRENT_TIMESTAMP', onUpdate: 'CURRENT_TIMESTAMP' })
-  updatedAt: Date;
+  updatedAt: Date;                // дата обновления записи
+
+  @OneToMany(() => RefreshToken, (token) => token.user)
+  refreshTokens: RefreshToken[];  // рефреш-токены
 }

@@ -1,0 +1,1267 @@
+openapi: 3.0.3
+
+info:
+  title: API Магазина канцтоваров
+  description: |
+    REST API для **Web-приложения «Магазин канцтоваров»**.
+
+    ## Возможности
+    * Регистрация, авторизация, JWT-сессии (access + refresh).
+    * Управление профилем покупателя.
+    * Каталог канцелярских товаров: фильтры, поиск, пагинация, сортировка.
+    * Категории товаров (полный CRUD, поддержка вложенности).
+    * Оформление, оплата, отмена и отслеживание заказов.
+    * Админ-панель: товары, категории, заказы, пользователи, статистика.
+    * Загрузка изображений товаров.
+    * Генерация отчётов (PDF, DOCX, XLSX, ODT).
+    * Служебные эндпоинты (health, version).
+
+    ## Авторизация
+    Большинство операций требуют заголовка `Authorization: Bearer <accessToken>`.
+    Access-токен живёт 15 минут, refresh — 7 дней.
+    
+    Публичные эндпоинты: регистрация, вход, refresh, просмотр каталога и категорий, health, version.
+  version: 1.0.0
+
+servers:
+  - url: http://localhost:8080/v1
+    description: Локальный сервер разработчика
+
+tags:
+  - name: Auth
+    description: Регистрация, вход, обновление и отзыв токенов
+  - name: Users
+    description: Профиль и управление пользователями
+  - name: Products
+    description: Каталог канцелярских товаров
+  - name: Categories
+    description: Категории товаров
+  - name: Orders
+    description: Оформление, оплата и отслеживание заказов
+  - name: Reports
+    description: Генерация отчётов (PDF, DOCX, XLSX, ODT)
+  - name: Admin
+    description: Административные операции (роль admin)
+  - name: System
+    description: Служебные эндпоинты
+
+security:
+  - bearerAuth: []
+
+paths:
+
+  /health:
+    get:
+      tags: [System]
+      summary: Проверка работоспособности сервиса
+      operationId: healthCheck
+      security: []
+      responses:
+        '200':
+          description: Сервис работает
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status: { type: string, example: "ok" }
+                  timestamp: { type: string, format: date-time }
+
+  /version:
+    get:
+      tags: [System]
+      summary: Версия API
+      operationId: getVersion
+      security: []
+      responses:
+        '200':
+          description: Информация о версии
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  apiVersion: { type: string, example: "1.0.0" }
+                  buildDate: { type: string, format: date }
+
+  /auth/register:
+    post:
+      tags: [Auth]
+      summary: Регистрация нового покупателя
+      operationId: register
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RegisterInput'
+            example:
+              email: "ivan@example.com"
+              password: "StrongPass123!"
+              fullName: "Иван Иванов"
+              phone: "+79001234567"
+      responses:
+        '201':
+          description: Пользователь зарегистрирован
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '409':
+          description: Email уже занят
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+  /auth/login:
+    post:
+      tags: [Auth]
+      summary: Вход в систему
+      operationId: login
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LoginInput'
+            example:
+              email: "ivan@example.com"
+              password: "StrongPass123!"
+      responses:
+        '200':
+          description: Успешный вход
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /auth/refresh:
+    post:
+      tags: [Auth]
+      summary: Обновление access-токена по refresh-токену
+      operationId: refreshToken
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [refreshToken]
+              properties:
+                refreshToken: { type: string }
+      responses:
+        '200':
+          description: Новая пара токенов
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /auth/logout:
+    post:
+      tags: [Auth]
+      summary: Выход из системы (отзыв refresh-токена)
+      operationId: logout
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [refreshToken]
+              properties:
+                refreshToken: { type: string }
+      responses:
+        '204':
+          description: Токен отозван
+
+  /users/me:
+    get:
+      tags: [Users]
+      summary: Профиль текущего пользователя
+      operationId: getCurrentUser
+      responses:
+        '200':
+          description: Данные профиля
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/User'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+    patch:
+      tags: [Users]
+      summary: Обновить профиль
+      operationId: updateCurrentUser
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UserPatch'
+      responses:
+        '200':
+          description: Профиль обновлён
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/User'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+
+  /users/me/password:
+    put:
+      tags: [Users]
+      summary: Сменить пароль
+      operationId: changePassword
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [oldPassword, newPassword]
+              properties:
+                oldPassword: { type: string }
+                newPassword: { type: string, minLength: 8 }
+      responses:
+        '204':
+          description: Пароль изменён
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /products:
+    get:
+      tags: [Products]
+      summary: Получить список товаров
+      description: Постраничный список с фильтрами, поиском и сортировкой.
+      operationId: getAllProducts
+      security: []
+      parameters:
+        - $ref: '#/components/parameters/PageParam'
+        - $ref: '#/components/parameters/LimitParam'
+        - $ref: '#/components/parameters/SortParam'
+        - name: categoryId
+          in: query
+          schema: { type: integer, example: 1 }
+        - name: search
+          in: query
+          schema: { type: string, example: ручка }
+        - name: minPrice
+          in: query
+          schema: { type: number, format: float, example: 10.0 }
+        - name: maxPrice
+          in: query
+          schema: { type: number, format: float, example: 500.0 }
+        - name: manufacturer
+          in: query
+          schema: { type: string, example: Pilot }
+        - name: inStock
+          in: query
+          schema: { type: boolean, example: true }
+        - name: status
+          in: query
+          schema:
+            $ref: '#/components/schemas/ProductStatus'
+      responses:
+        '200':
+          description: Список товаров
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Product'
+                  pagination:
+                    $ref: '#/components/schemas/Pagination'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+
+    post:
+      tags: [Products]
+      summary: Создать товар (только админ)
+      operationId: createProduct
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ProductInput'
+      responses:
+        '201':
+          description: Товар создан
+          headers:
+            Location:
+              schema: { type: string, example: /products/15 }
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Product'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          description: SKU уже существует
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+  /products/{productId}:
+    parameters:
+      - $ref: '#/components/parameters/ProductIdParam'
+    get:
+      tags: [Products]
+      summary: Получить товар по ID
+      operationId: getProductById
+      security: []
+      responses:
+        '200':
+          description: Товар найден
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Product'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    put:
+      tags: [Products]
+      summary: Полное обновление товара (только админ)
+      operationId: updateProduct
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ProductInput'
+      responses:
+        '200':
+          description: Товар обновлён
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Product'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    patch:
+      tags: [Products]
+      summary: Частичное обновление товара (только админ)
+      operationId: patchProduct
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ProductPatch'
+      responses:
+        '200':
+          description: Товар обновлён
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Product'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    delete:
+      tags: [Products]
+      summary: Удалить товар (только админ)
+      description: Soft delete — товар помечается как удалённый, но остаётся в истории заказов.
+      operationId: deleteProduct
+      responses:
+        '204':
+          description: Товар удалён
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /products/{productId}/image:
+    parameters:
+      - $ref: '#/components/parameters/ProductIdParam'
+    post:
+      tags: [Products]
+      summary: Загрузить изображение товара (только админ)
+      operationId: uploadProductImage
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                file:
+                  type: string
+                  format: binary
+      responses:
+        '200':
+          description: Изображение загружено
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Product'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+    delete:
+      tags: [Products]
+      summary: Удалить изображение товара (только админ)
+      operationId: deleteProductImage
+      responses:
+        '204':
+          description: Изображение удалено
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /categories:
+    get:
+      tags: [Categories]
+      summary: Список категорий
+      operationId: getAllCategories
+      security: []
+      responses:
+        '200':
+          description: Список категорий
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Category'
+    post:
+      tags: [Categories]
+      summary: Создать категорию (только админ)
+      operationId: createCategory
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CategoryInput'
+      responses:
+        '201':
+          description: Категория создана
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Category'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
+  /categories/{categoryId}:
+    parameters:
+      - name: categoryId
+        in: path
+        required: true
+        schema: { type: integer, format: int64, example: 1 }
+    get:
+      tags: [Categories]
+      summary: Получить категорию по ID
+      operationId: getCategoryById
+      security: []
+      responses:
+        '200':
+          description: Категория
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Category'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    put:
+      tags: [Categories]
+      summary: Полное обновление категории (только админ)
+      operationId: updateCategory
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CategoryInput'
+      responses:
+        '200':
+          description: Категория обновлена
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Category'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    delete:
+      tags: [Categories]
+      summary: Удалить категорию (только админ)
+      operationId: deleteCategory
+      responses:
+        '204':
+          description: Категория удалена
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: В категории есть товары — сначала перенесите их
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+  /orders:
+    get:
+      tags: [Orders]
+      summary: Получить заказы текущего пользователя
+      operationId: getMyOrders
+      parameters:
+        - $ref: '#/components/parameters/PageParam'
+        - $ref: '#/components/parameters/LimitParam'
+        - name: status
+          in: query
+          schema:
+            $ref: '#/components/schemas/OrderStatus'
+      responses:
+        '200':
+          description: Список заказов
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Order'
+                  pagination:
+                    $ref: '#/components/schemas/Pagination'
+    post:
+      tags: [Orders]
+      summary: Оформить новый заказ
+      description: |
+        Создаёт заказ из переданного состава `items` (корзина хранится на клиенте).
+        Сервер проверяет остатки и атомарно резервирует товары.
+      operationId: createOrder
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OrderInput'
+            example:
+              items:
+                - productId: 1
+                  quantity: 2
+                - productId: 5
+                  quantity: 1
+              deliveryAddress: "г. Москва, ул. Ленина, д. 1, кв. 10"
+              deliveryMethod: courier
+              paymentMethod: online
+              comment: "Позвонить за час до доставки"
+      responses:
+        '201':
+          description: Заказ создан
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Order'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '409':
+          description: Товара не хватает на складе
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+  /orders/{orderId}:
+    parameters:
+      - $ref: '#/components/parameters/OrderIdParam'
+    get:
+      tags: [Orders]
+      summary: Получить заказ по ID
+      operationId: getOrderById
+      responses:
+        '200':
+          description: Заказ найден
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Order'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    delete:
+      tags: [Orders]
+      summary: Отменить заказ
+      description: Отмена возможна только до передачи в доставку.
+      operationId: cancelOrder
+      responses:
+        '200':
+          description: Заказ отменён
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Order'
+        '409':
+          description: Заказ уже нельзя отменить
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+  /orders/{orderId}/payment:
+    parameters:
+      - $ref: '#/components/parameters/OrderIdParam'
+    post:
+      tags: [Orders]
+      summary: Инициировать оплату заказа
+      operationId: initiatePayment
+      responses:
+        '200':
+          description: Ссылка на платёжную страницу
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaymentInitResponse'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: Заказ уже оплачен или отменён
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+  /orders/{orderId}/payment/confirm:
+    parameters:
+      - $ref: '#/components/parameters/OrderIdParam'
+    post:
+      tags: [Orders]
+      summary: Подтвердить оплату (webhook от платёжной системы)
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                transactionId: { type: string }
+                status: { type: string, enum: [success, failed] }
+      responses:
+        '200':
+          description: Статус обновлён
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Order'
+
+  /reports/orders:
+    get:
+      tags: [Reports]
+      summary: Отчёт по заказам за период
+      operationId: generateOrdersReport
+      parameters:
+        - name: from
+          in: query
+          required: true
+          schema: { type: string, format: date, example: "2024-01-01" }
+        - name: to
+          in: query
+          required: true
+          schema: { type: string, format: date, example: "2024-12-31" }
+        - name: status
+          in: query
+          schema:
+            $ref: '#/components/schemas/OrderStatus'
+        - name: format
+          in: query
+          required: true
+          schema:
+            type: string
+            enum: [pdf, docx, xlsx, odt]
+            default: pdf
+      responses:
+        '200':
+          description: Файл отчёта
+          content:
+            application/pdf:
+              schema: { type: string, format: binary }
+            application/vnd.openxmlformats-officedocument.wordprocessingml.document:
+              schema: { type: string, format: binary }
+            application/vnd.openxmlformats-officedocument.spreadsheetml.sheet:
+              schema: { type: string, format: binary }
+            application/vnd.oasis.opendocument.text:
+              schema: { type: string, format: binary }
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
+  /reports/sales:
+    get:
+      tags: [Reports]
+      summary: Отчёт по продажам (агрегированный)
+      operationId: generateSalesReport
+      parameters:
+        - name: period
+          in: query
+          schema:
+            type: string
+            enum: [day, week, month, quarter, year]
+            default: month
+        - name: format
+          in: query
+          schema:
+            type: string
+            enum: [pdf, docx, xlsx, odt]
+            default: pdf
+      responses:
+        '200':
+          description: Файл отчёта
+          content:
+            application/pdf:
+              schema: { type: string, format: binary }
+            application/vnd.openxmlformats-officedocument.spreadsheetml.sheet:
+              schema: { type: string, format: binary }
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
+  /reports/products/stock:
+    get:
+      tags: [Reports]
+      summary: Отчёт по остаткам на складе
+      operationId: generateStockReport
+      parameters:
+        - name: categoryId
+          in: query
+          schema: { type: integer }
+        - name: format
+          in: query
+          schema:
+            type: string
+            enum: [pdf, docx, xlsx, odt]
+            default: xlsx
+      responses:
+        '200':
+          description: Файл отчёта
+          content:
+            application/vnd.openxmlformats-officedocument.spreadsheetml.sheet:
+              schema: { type: string, format: binary }
+            application/pdf:
+              schema: { type: string, format: binary }
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
+  /reports/customers/{customerId}/orders:
+    get:
+      tags: [Reports]
+      summary: Персональный отчёт по заказам клиента
+      operationId: generateCustomerReport
+      parameters:
+        - name: customerId
+          in: path
+          required: true
+          schema: { type: integer, format: int64 }
+        - name: format
+          in: query
+          schema:
+            type: string
+            enum: [pdf, docx]
+            default: pdf
+      responses:
+        '200':
+          description: Файл отчёта
+          content:
+            application/pdf:
+              schema: { type: string, format: binary }
+            application/vnd.openxmlformats-officedocument.wordprocessingml.document:
+              schema: { type: string, format: binary }
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
+  /admin/orders:
+    get:
+      tags: [Admin]
+      summary: Все заказы (только админ)
+      operationId: adminGetAllOrders
+      parameters:
+        - $ref: '#/components/parameters/PageParam'
+        - $ref: '#/components/parameters/LimitParam'
+        - name: status
+          in: query
+          schema:
+            $ref: '#/components/schemas/OrderStatus'
+        - name: customerId
+          in: query
+          schema: { type: integer }
+      responses:
+        '200':
+          description: Список заказов
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Order'
+                  pagination:
+                    $ref: '#/components/schemas/Pagination'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
+  /admin/orders/{orderId}:
+    parameters:
+      - $ref: '#/components/parameters/OrderIdParam'
+    patch:
+      tags: [Admin]
+      summary: Изменить статус заказа (только админ)
+      operationId: adminUpdateOrderStatus
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [status]
+              properties:
+                status:
+                  $ref: '#/components/schemas/OrderStatus'
+      responses:
+        '200':
+          description: Статус обновлён
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Order'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
+  /admin/users:
+    get:
+      tags: [Admin]
+      summary: Список пользователей (только админ)
+      operationId: adminGetUsers
+      parameters:
+        - $ref: '#/components/parameters/PageParam'
+        - $ref: '#/components/parameters/LimitParam'
+        - name: role
+          in: query
+          schema: { type: string, enum: [customer, admin] }
+      responses:
+        '200':
+          description: Список пользователей
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/User'
+                  pagination:
+                    $ref: '#/components/schemas/Pagination'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
+  /admin/users/{userId}:
+    parameters:
+      - name: userId
+        in: path
+        required: true
+        schema: { type: integer, format: int64 }
+    get:
+      tags: [Admin]
+      summary: Получить пользователя (только админ)
+      operationId: adminGetUser
+      responses:
+        '200':
+          description: Пользователь
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/User'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    patch:
+      tags: [Admin]
+      summary: Изменить роль/статус пользователя (только админ)
+      operationId: adminUpdateUser
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                role: { type: string, enum: [customer, admin] }
+                blocked: { type: boolean }
+      responses:
+        '200':
+          description: Пользователь обновлён
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/User'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
+  /admin/stats:
+    get:
+      tags: [Admin]
+      summary: Сводная статистика магазина (только админ)
+      operationId: adminGetStats
+      responses:
+        '200':
+          description: Статистика
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminStats'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
+components:
+
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: JWT access-токен, полученный через /auth/login
+
+  parameters:
+    ProductIdParam:
+      name: productId
+      in: path
+      required: true
+      schema: { type: integer, format: int64, minimum: 1, example: 1 }
+    OrderIdParam:
+      name: orderId
+      in: path
+      required: true
+      schema: { type: integer, format: int64, minimum: 1, example: 101 }
+    PageParam:
+      name: page
+      in: query
+      schema: { type: integer, minimum: 1, default: 1 }
+    LimitParam:
+      name: limit
+      in: query
+      schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+    SortParam:
+      name: sort
+      in: query
+      description: "Сортировка, например `price,asc` или `createdAt,desc`"
+      schema: { type: string, example: "price,asc" }
+
+  responses:
+    BadRequest:
+      description: Некорректный запрос (ошибка валидации)
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    Unauthorized:
+      description: Требуется авторизация
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    Forbidden:
+      description: Недостаточно прав
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    NotFound:
+      description: Ресурс не найден
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+
+  schemas:
+
+    Error:
+      type: object
+      required: [code, message]
+      properties:
+        code: { type: integer, example: 404 }
+        message: { type: string, example: "Ресурс не найден" }
+        details: { type: string, example: "Product id=999 does not exist" }
+        timestamp: { type: string, format: date-time }
+
+    Pagination:
+      type: object
+      properties:
+        page: { type: integer, example: 1 }
+        limit: { type: integer, example: 20 }
+        total: { type: integer, example: 137 }
+        totalPages: { type: integer, example: 7 }
+
+    RegisterInput:
+      type: object
+      required: [email, password, fullName]
+      properties:
+        email: { type: string, format: email }
+        password: { type: string, minLength: 8, format: password }
+        fullName: { type: string, minLength: 2 }
+        phone: { type: string }
+
+    LoginInput:
+      type: object
+      required: [email, password]
+      properties:
+        email: { type: string, format: email }
+        password: { type: string, format: password }
+
+    AuthResponse:
+      type: object
+      required: [accessToken, refreshToken, expiresIn, user]
+      properties:
+        accessToken: { type: string }
+        refreshToken: { type: string }
+        expiresIn: { type: integer, example: 900 }
+        tokenType: { type: string, example: Bearer }
+        user:
+          $ref: '#/components/schemas/User'
+
+    User:
+      type: object
+      required: [id, email, fullName, role]
+      properties:
+        id: { type: integer, format: int64, readOnly: true, example: 42 }
+        email: { type: string, format: email }
+        fullName: { type: string }
+        role:
+          type: string
+          enum: [customer, admin]
+          example: customer
+        phone: { type: string, example: "+79001234567" }
+        address: { type: string }
+        blocked: { type: boolean, default: false }
+        createdAt: { type: string, format: date-time, readOnly: true }
+        updatedAt: { type: string, format: date-time, readOnly: true }
+
+    UserPatch:
+      type: object
+      properties:
+        fullName: { type: string }
+        phone: { type: string }
+        address: { type: string }
+
+    ProductStatus:
+      type: string
+      enum: [available, out_of_stock, discontinued]
+
+    ProductUnit:
+      type: string
+      enum: [шт, упаковка, пачка, набор]
+
+    Product:
+      type: object
+      required: [id, sku, name, price, quantity, categoryId, status]
+      properties:
+        id: { type: integer, format: int64, readOnly: true, example: 1 }
+        sku:
+          type: string
+          minLength: 3
+          maxLength: 32
+          pattern: '^[A-Z0-9-]+$'
+          example: "PEN-001"
+        name: { type: string, minLength: 1, maxLength: 200 }
+        description: { type: string, maxLength: 2000 }
+        price:
+          type: number
+          format: float
+          minimum: 0
+          example: 45.50
+        quantity: { type: integer, minimum: 0, example: 120 }
+        categoryId: { type: integer, format: int64, example: 1 }
+        category:
+          $ref: '#/components/schemas/Category'
+        manufacturer: { type: string, example: "Pilot" }
+        unit:
+          $ref: '#/components/schemas/ProductUnit'
+        imageUrl: { type: string, format: uri }
+        status:
+          $ref: '#/components/schemas/ProductStatus'
+        createdAt: { type: string, format: date-time, readOnly: true }
+        updatedAt: { type: string, format: date-time, readOnly: true }
+
+    ProductInput:
+      type: object
+      required: [sku, name, price, quantity, categoryId]
+      properties:
+        sku: { type: string, example: "PEN-002" }
+        name: { type: string, example: "Ручка гелевая чёрная" }
+        description: { type: string }
+        price: { type: number, format: float, minimum: 0, example: 89.90 }
+        quantity: { type: integer, minimum: 0, example: 50 }
+        categoryId: { type: integer, example: 1 }
+        manufacturer: { type: string, example: "Pilot" }
+        unit:
+          $ref: '#/components/schemas/ProductUnit'
+        imageUrl: { type: string, format: uri }
+        status:
+          $ref: '#/components/schemas/ProductStatus'
+
+    ProductPatch:
+      type: object
+      properties:
+        name: { type: string }
+        description: { type: string }
+        price: { type: number, format: float, minimum: 0 }
+        quantity: { type: integer, minimum: 0 }
+        categoryId: { type: integer }
+        manufacturer: { type: string }
+        unit:
+          $ref: '#/components/schemas/ProductUnit'
+        imageUrl: { type: string, format: uri }
+        status:
+          $ref: '#/components/schemas/ProductStatus'
+
+    Category:
+      type: object
+      required: [id, name]
+      properties:
+        id: { type: integer, format: int64, readOnly: true, example: 1 }
+        name: { type: string, example: "Письменные принадлежности" }
+        description: { type: string }
+        parentId: { type: integer, format: int64, nullable: true, example: null }
+        createdAt: { type: string, format: date-time, readOnly: true }
+
+    CategoryInput:
+      type: object
+      required: [name]
+      properties:
+        name: { type: string, example: "Бумага и блокноты" }
+        description: { type: string }
+        parentId: { type: integer, nullable: true }
+
+    OrderStatus:
+      type: string
+      enum: [created, awaiting_payment, paid, shipped, delivered, cancelled, refunded]
+
+    CartItemInput:
+      type: object
+      required: [productId, quantity]
+      properties:
+        productId: { type: integer, format: int64, example: 1 }
+        quantity: { type: integer, minimum: 1, example: 2 }
+
+    OrderItem:
+      type: object
+      required: [productId, quantity]
+      properties:
+        productId: { type: integer, format: int64 }
+        productName: { type: string, readOnly: true }
+        quantity: { type: integer, minimum: 1 }
+        price: { type: number, format: float, readOnly: true }
+        subtotal: { type: number, format: float, readOnly: true }
+
+    OrderInput:
+      type: object
+      required: [items, deliveryAddress, deliveryMethod]
+      properties:
+        items:
+          type: array
+          minItems: 1
+          items:
+            $ref: '#/components/schemas/CartItemInput'
+        deliveryAddress: { type: string, example: "г. Москва, ул. Ленина, д. 1" }
+        deliveryMethod:
+          type: string
+          enum: [courier, pickup, post]
+          default: courier
+        paymentMethod:
+          type: string
+          enum: [card, cash, online]
+          default: online
+        comment: { type: string }
+
+    Order:
+      type: object
+      required: [id, customerId, items, totalAmount, status]
+      properties:
+        id: { type: integer, format: int64, readOnly: true, example: 101 }
+        customerId: { type: integer, format: int64, readOnly: true }
+        customer:
+          $ref: '#/components/schemas/User'
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/OrderItem'
+        totalAmount: { type: number, format: float, example: 350.40 }
+        deliveryAddress: { type: string }
+        deliveryMethod: { type: string, enum: [courier, pickup, post] }
+        paymentMethod: { type: string, enum: [card, cash, online] }
+        comment: { type: string }
+        status:
+          $ref: '#/components/schemas/OrderStatus'
+        createdAt: { type: string, format: date-time, readOnly: true }
+        updatedAt: { type: string, format: date-time, readOnly: true }
+
+    PaymentInitResponse:
+      type: object
+      properties:
+        paymentUrl: { type: string, format: uri, example: "https://pay.example.com/abc123" }
+        paymentId: { type: string, example: "pay_abc123" }
+        expiresAt: { type: string, format: date-time }
+
+    AdminStats:
+      type: object
+      properties:
+        totalOrders: { type: integer, example: 1523 }
+        totalRevenue: { type: number, format: float, example: 1250000.00 }
+        totalUsers: { type: integer, example: 320 }
+        totalProducts: { type: integer, example: 87 }
+        ordersByStatus:
+          type: object
+          additionalProperties:
+            type: integer
+          example:
+            created: 12
+            paid: 45
+            shipped: 30
+            delivered: 1400
+            cancelled: 36
+        topProducts:
+          type: array
+          items:
+            type: object
+            properties:
+              productId: { type: integer }
+              name: { type: string }
+              sold: { type: integer }

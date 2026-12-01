@@ -1,24 +1,22 @@
 import { Entity, PrimaryGeneratedColumn, Column, ManyToOne, OneToMany } from 'typeorm';
 
 @Entity()
-export class Category {
+export class Category { // Таблица существующих категорий товаров
   @PrimaryGeneratedColumn('uuid')
-  id: string;
+  id: string;                 // Ключ 
 
   @Column()
-  name: string;
+  name: string;               // Название категории
 
   @Column({ nullable: true })
-  description?: string;
+  description?: string;       // Описание категории
 
-  /** Родительская категория (null для корневых) */
   @ManyToOne(() => Category, (category) => category.children, { nullable: true })
-  parent?: Category | null;
+  parent?: Category | null;   // Родитель категории (null для корневых)
 
-  /** Дочерние категории */
   @OneToMany(() => Category, (category) => category.parent)
-  children: Category[];
+  children: Category[];       // Дети родительской категории
 
   @Column({ type: 'timestamp', default: () => 'CURRENT_TIMESTAMP' })
-  createdAt: Date;
+  createdAt: Date;            // Дата создания категории
 }
